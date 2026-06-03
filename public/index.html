@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Premium Weather Experience</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+  <div id="particles-js" class="background-shapes">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+    <div class="shape shape-3"></div>
+    <canvas id="bg-canvas" class="weather-animations"></canvas>
+  </div>
+
+  <div class="app-container">
+    <header class="top-bar">
+      <div class="search-box">
+        <i data-lucide="search" class="search-icon"></i>
+        <input type="text" id="city" placeholder="Search for a city..." />
+        <button id="gps-btn" class="gps-btn" aria-label="Use Current Location">
+          <i data-lucide="navigation"></i>
+        </button>
+      </div>
+      <div class="header-actions">
+        <button id="refresh-btn" class="icon-btn animated-icon" aria-label="Refresh Weather">
+          <i data-lucide="refresh-cw" class="refresh-icon"></i>
+        </button>
+        <button id="theme-toggle" class="icon-btn" aria-label="Toggle Dark Mode">
+          <i data-lucide="moon"></i>
+        </button>
+      </div>
+    </header>
+
+    <div id="error-message" class="error-msg"></div>
+
+    <div id="weather-alert-banner" class="weather-alert-banner" style="display: none;">
+      <i data-lucide="alert-triangle" class="alert-icon pulse-animation"></i>
+      <span id="weather-alert-text">Severe weather warning</span>
+      <button id="close-alert-btn" class="close-alert-btn" aria-label="Close Alert">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+
+    <main class="dashboard" id="dashboard">
+      <!-- Left Column: Current Weather -->
+      <section class="current-weather glass-card">
+        <div class="location-header">
+          <h1 id="location">--</h1>
+          <p id="current-date">--</p>
+        </div>
+
+        <div class="main-temp-wrapper">
+          <div class="weather-icon-lg">
+            <i id="weather-icon" data-lucide="cloud"></i>
+          </div>
+          <div class="temp-block">
+            <span id="temperature">--</span><span class="unit">°</span>
+          </div>
+          <p id="weather-desc">--</p>
+        </div>
+
+        <div class="feels-like-badge">
+          Feels like <span id="feels-like-temp">--</span>°
+        </div>
+      </section>
+
+      <!-- Right Column: Forecasts & Details -->
+      <section class="forecast-section">
+
+        <!-- Smart Tomorrow Forecast Summary -->
+        <div class="glass-card tomorrow-summary-card">
+          <h3><i data-lucide="zap"></i> Tomorrow's Insight</h3>
+          <p id="tomorrow-summary-text" class="summary-text">--</p>
+        </div>
+
+        <!-- Hourly Forecast -->
+        <div class="glass-card hourly-forecast">
+          <h3><i data-lucide="clock"></i> 24-Hour Forecast</h3>
+          <div class="hourly-container" id="hourly-container">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- 7-Day Forecast -->
+        <div class="glass-card daily-forecast">
+          <h3><i data-lucide="calendar-days"></i> 7-Day Forecast</h3>
+          <div class="daily-container" id="daily-container">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- 5-Day Trend Chart -->
+        <div class="glass-card chart-card">
+          <h3><i data-lucide="trending-up"></i> Temperature Trend</h3>
+          <div class="chart-container" style="position: relative; height:200px; width:100%">
+            <canvas id="forecastChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Details Grid -->
+        <div class="details-grid">
+          <div class="glass-card metric-card">
+            <div class="metric-header"><i data-lucide="droplets"></i> Humidity</div>
+            <div class="metric-value" id="humidity">--%</div>
+          </div>
+          <div class="glass-card metric-card">
+            <div class="metric-header"><i data-lucide="wind"></i> Wind</div>
+            <div class="metric-value" id="wind">-- km/h</div>
+          </div>
+          <div class="glass-card metric-card">
+            <div class="metric-header"><i data-lucide="sun"></i> UV Index</div>
+            <div class="metric-value" id="uv-index">--</div>
+          </div>
+          <div class="glass-card metric-card">
+            <div class="metric-header"><i data-lucide="sunrise"></i> Sunrise</div>
+            <div class="metric-value" id="sunrise">--:--</div>
+          </div>
+          <div class="glass-card metric-card">
+            <div class="metric-header"><i data-lucide="sunset"></i> Sunset</div>
+            <div class="metric-value" id="sunset">--:--</div>
+          </div>
+          <div class="glass-card metric-card" id="aqi-badge" style="display: none;">
+            <div class="metric-header"><i data-lucide="leaf"></i> AQI</div>
+            <div class="metric-value" id="aqi-value">--</div>
+          </div>
+        </div>
+
+        <!-- Full Suite Smart Advisors Grid -->
+        <div class="advisors-grid">
+
+          <!-- Outfit & Travel Suggestion -->
+          <div class="glass-card suggestion-card">
+            <h3><i data-lucide="briefcase"></i> Smart Travel & Outfit Guide</h3>
+            <div class="suggestion-content" id="suggestion-content">
+              <div class="suggestion-item">
+                <i data-lucide="shirt" class="sugg-icon"></i>
+                <p id="outfit-text">--</p>
+              </div>
+              <div class="suggestion-item">
+                <i data-lucide="backpack" class="sugg-icon"></i>
+                <p id="travel-text">--</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Agri-Smart Crop Advice -->
+          <div class="glass-card suggestion-card">
+            <h3><i data-lucide="sprout"></i> Agri-Smart Crop Advice</h3>
+            <div class="suggestion-content">
+              <div class="suggestion-item">
+                <i data-lucide="droplets" class="sugg-icon"></i>
+                <p id="agri-irrigation-text">--</p>
+              </div>
+              <div class="suggestion-item">
+                <i data-lucide="bug" class="sugg-icon"></i>
+                <p id="agri-pest-text">--</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Fitness & Outdoor Running -->
+          <div class="glass-card suggestion-card">
+            <h3><i data-lucide="activity"></i> Fitness & Running Guide</h3>
+            <div class="suggestion-content">
+              <div class="suggestion-item">
+                <i data-lucide="flame" class="sugg-icon"></i>
+                <p id="fitness-training-text">--</p>
+              </div>
+              <div class="suggestion-item">
+                <i data-lucide="cup-soda" class="sugg-icon"></i>
+                <p id="fitness-hydration-text">--</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- EV Battery Efficiency -->
+          <div class="glass-card suggestion-card">
+            <h3><i data-lucide="car"></i> EV Range Advisor</h3>
+            <div class="suggestion-content">
+              <div class="suggestion-item">
+                <i data-lucide="battery-charging" class="sugg-icon"></i>
+                <p id="ev-battery-text">--</p>
+              </div>
+              <div class="suggestion-item">
+                <i data-lucide="thermometer" class="sugg-icon"></i>
+                <p id="ev-ac-text">--</p>
+              </div>
+            </div>
+          </div>
+
+        </div> <!-- End of advisors-grid -->
+
+      </section>
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
