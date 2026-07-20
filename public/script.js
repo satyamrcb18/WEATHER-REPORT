@@ -357,15 +357,16 @@ async function fetchWeather(lat = null, lon = null) {
   dailyContainer.innerHTML = '';
 
   try {
-    let url;
-    if (lat !== null && lon !== null) {
-      url = `http://localhost:5000/weather?lat=${lat}&lon=${lon}`;
-      cityInput.value = '';
-    } else {
-      const city = cityInput.value || "Delhi";
-      url = "http://localhost:5000/weather?city=" + encodeURIComponent(city);
-    }
-    const response = await fetch(url);
+   let url;
+if (lat !== null && lon !== null) {
+    url = `/weather?lat=${lat}&lon=${lon}`;
+    cityInput.value = '';
+} else {
+    const city = cityInput.value || "Delhi";
+    url = `/weather?city=${encodeURIComponent(city)}`;
+}
+
+const response = await fetch(url);
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
