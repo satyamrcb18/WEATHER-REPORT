@@ -116,24 +116,53 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 let transport;
 
+// In-Memory Weather Cache (15 minutes TTL)
+const weatherCache = new Map();
+const CACHE_TTL = 15 * 60 * 1000;
+
+function getFromCache(key) {
+  const cached = weatherCache.get(key.toLowerCase());
+  if (cached && (Date.now() - cached.timestamp < CACHE_TTL)) {
+    return cached.data;
+  }
+  return null;
+}
+
+function setToCache(key, data) {
+  weatherCache.set(key.toLowerCase(), {
+    timestamp: Date.now(),
+    data: data
+  });
+}
+
 // Set up Express to serve static files from 'public' folder
 app.use(express.static('public'));
 
 app.get("/weather", async (req, res) => {
+  const latQuery = req.query.lat;
+  const lonQuery = req.query.lon;
+  const cityParam = req.query.city || "Delhi";
+  const cacheKey = latQuery && lonQuery 
+    ? `geo_${parseFloat(latQuery).toFixed(2)}_${parseFloat(lonQuery).toFixed(2)}` 
+    : cityParam.trim().toLowerCase();
+
+  // 1. Check in-memory cache first
+  const cachedData = getFromCache(cacheKey);
+  if (cachedData) {
+    console.log(`⚡ Serving cached weather data for: ${cacheKey}`);
+    return res.json(cachedData);
+  }
+
+  const axiosConfig = {
+    headers: {
+      'User-Agent': 'WeatherReportApp/1.0 (https://weather-report-6x49.onrender.com)',
+      'Accept': 'application/json'
+    },
+    timeout: 8000
+  };
 
   try {
-    const latQuery = req.query.lat;
-    const lonQuery = req.query.lon;
-    
     let latitude, longitude, resolvedName;
-
-    const axiosConfig = {
-      headers: {
-        'User-Agent': 'WeatherReportApp/1.0 (https://weather-report-6x49.onrender.com)',
-        'Accept': 'application/json'
-      },
-      timeout: 8000
-    };
 
     if (latQuery && lonQuery) {
       latitude = parseFloat(latQuery);
@@ -150,18 +179,17 @@ app.get("/weather", async (req, res) => {
       }
       console.log(`📍 Using GPS Coordinates: Lat ${latitude}, Lon ${longitude} (${resolvedName})`);
     } else {
-      const city = req.query.city || "Delhi";
-      console.log(`\n🔍 Searching coordinates for city: ${city}`);
+      console.log(`\n🔍 Searching coordinates for city: ${cityParam}`);
 
       // Step 1: Fetch Coordinates
       const geoResponse = await axios.get(
-        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`,
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityParam)}&count=1`,
         axiosConfig
       );
 
       if (!geoResponse.data || !geoResponse.data.results || geoResponse.data.results.length === 0) {
-        console.log(`❌ No coordinates found for ${city}`);
-        return res.status(404).json({ error: `City "${city}" not found. Please check the spelling.` });
+        console.log(`❌ No coordinates found for ${cityParam}`);
+        return res.status(404).json({ error: `City "${cityParam}" not found. Please check the spelling.` });
       }
 
       const location = geoResponse.data.results[0];
@@ -219,7 +247,7 @@ app.get("/weather", async (req, res) => {
 
     console.log(`✅ Success! Returning real-time data for ${resolvedName}`);
 
-    res.json({
+    const result = {
       city: resolvedName,
       temperature: data.current.temperature_2m,
       humidity: data.current.relative_humidity_2m,
@@ -232,14 +260,67 @@ app.get("/weather", async (req, res) => {
       aqi: (aqiData && aqiData.current) ? aqiData.current.us_aqi : null,
       hourly: hourlyData,
       daily: dailyData
-    });
+    };
+
+    setToCache(cacheKey, result);
+    return res.json(result);
+
   } catch (error) {
-    console.error(`❌ Backend error fetching weather: ${error.message}`);
+    console.error(`❌ Primary weather API error for ${cityParam}: ${error.message}`);
+
+    // Fallback: Try wttr.in API if Open-Meteo fails or rate limits
+    try {
+      console.log(`🔄 Attempting fallback weather fetch from wttr.in for ${cityParam}...`);
+      const wttrRes = await axios.get(
+        `https://wttr.in/${encodeURIComponent(cityParam)}?format=j1`,
+        axiosConfig
+      );
+      const wttrData = wttrRes.data;
+
+      if (wttrData && wttrData.current_condition && wttrData.current_condition.length > 0) {
+        const current = wttrData.current_condition[0];
+        const astro = wttrData.weather?.[0]?.astronomy?.[0] || { sunrise: "06:00 AM", sunset: "06:30 PM" };
+
+        const hourlyData = (wttrData.weather?.[0]?.hourly || []).map(h => ({
+          time: `${wttrData.weather[0].date}T${(parseInt(h.time, 10) / 100).toString().padStart(2, '0')}:00`,
+          temperature: parseFloat(h.tempC || h.temp_C || 0),
+          weather_code: parseInt(h.weatherCode, 10) || 0
+        }));
+
+        const dailyData = (wttrData.weather || []).map(d => ({
+          date: d.date,
+          weather_code: parseInt(d.hourly?.[0]?.weatherCode, 10) || 0,
+          max_temp: parseFloat(d.maxtempC || 0),
+          min_temp: parseFloat(d.mintempC || 0)
+        }));
+
+        const fallbackResult = {
+          city: wttrData.nearest_area?.[0]?.areaName?.[0]?.value || cityParam,
+          temperature: parseFloat(current.temp_C),
+          humidity: parseFloat(current.humidity),
+          wind: parseFloat(current.windspeedKmph || 0),
+          feels_like: parseFloat(current.FeelsLikeC || current.temp_C),
+          sunrise: astro.sunrise,
+          sunset: astro.sunset,
+          uv_index: parseFloat(current.uvIndex || 0),
+          weather_code: parseInt(current.weatherCode, 10) || 0,
+          aqi: null,
+          hourly: hourlyData,
+          daily: dailyData
+        };
+
+        setToCache(cacheKey, fallbackResult);
+        console.log(`✅ Fallback successful for ${cityParam}`);
+        return res.json(fallbackResult);
+      }
+    } catch (fallbackErr) {
+      console.error(`❌ Fallback weather API also failed: ${fallbackErr.message}`);
+    }
+
     res.status(500).json({
       error: error.response?.data?.reason || error.message || "Failed to fetch weather data from external API"
     });
   }
-
 });
 
 // Set up Express to handle MCP over SSE
