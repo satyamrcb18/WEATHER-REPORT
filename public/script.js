@@ -366,18 +366,14 @@ if (lat !== null && lon !== null) {
     url = `/weather?city=${encodeURIComponent(city)}`;
 }
 
-const response = await fetch(url);
+    const response = await fetch(url);
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw new Error(data.error || `Failed to fetch weather data (Status: ${response.status})`);
     }
 
-    const data = await response.json();
     console.log("Backend Weather Data:", data);
-
-    if (data.error) {
-      throw new Error(data.error);
-    }
 
     // Delay for smooth layout transition feeling
     setTimeout(() => {
@@ -586,7 +582,7 @@ const response = await fetch(url);
   } catch (error) {
     console.error('Error fetching weather data:', error);
     setTimeout(() => {
-      errorMsg.textContent = error.message.includes('City not found') ? 'City not found.' : 'Failed to fetch weather data.';
+      errorMsg.textContent = error.message || 'Failed to fetch weather data.';
       refreshBtn.classList.remove('loading');
       document.body.className = '';
     }, 500);
