@@ -416,9 +416,15 @@ if (lat !== null && lon !== null) {
 
       // Render Hourly Forecast
       if (data.hourly && data.hourly.length > 0) {
-        // Show next 6 hours dynamically based on current time
         const currentHour = now.getHours();
-        const upcomingHours = data.hourly.slice(currentHour, currentHour + 6);
+        let startIndex = data.hourly.findIndex(h => {
+          const hDate = new Date(h.time);
+          return !isNaN(hDate.getTime()) && hDate.getHours() >= currentHour;
+        });
+        if (startIndex === -1 || startIndex + 6 > data.hourly.length) {
+          startIndex = Math.max(0, data.hourly.length - 6);
+        }
+        const upcomingHours = data.hourly.slice(startIndex, startIndex + 6);
 
         upcomingHours.forEach(hour => {
           const hourDiv = document.createElement('div');
@@ -452,14 +458,14 @@ if (lat !== null && lon !== null) {
         });
       }
 
-      // 5-Day Trend Chart Rendering (Chart.js)
-      if (data.daily && data.daily.length >= 5) {
+      // Trend Chart Rendering (Chart.js)
+      if (data.daily && data.daily.length >= 2) {
         const chartCanvas = document.getElementById('forecastChart');
         if (chartCanvas) {
           const ctxChart = chartCanvas.getContext('2d');
-          
-          const maxTemps = data.daily.slice(0, 5).map(day => Math.round(day.max_temp || day.temp_max || 0));
-          const dates = data.daily.slice(0, 5).map(day => formatDay(day.date || day.time));
+          const maxDays = Math.min(data.daily.length, 7);
+          const maxTemps = data.daily.slice(0, maxDays).map(day => Math.round(day.max_temp || day.temp_max || 0));
+          const dates = data.daily.slice(0, maxDays).map(day => formatDay(day.date || day.time));
 
           if (window.forecastChartInstance) {
             window.forecastChartInstance.destroy();
