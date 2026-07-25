@@ -91,19 +91,53 @@ function getAQIDetails(aqi) {
   return { text: 'Hazardous', class: 'aqi-hazardous' };
 }
 
-// Time Formatter handles both String ISO and Unix formats
+// Time Formatter handles ISO strings, AM/PM strings, and Unix timestamps
 function formatTime(timeData) {
   if (!timeData) return '--:--';
+
+  // 1. String already formatted with AM/PM (e.g. "05:38 AM" or "6:15 PM")
+  if (typeof timeData === 'string' && (timeData.includes('AM') || timeData.includes('PM') || timeData.includes('am') || timeData.includes('pm'))) {
+    return timeData.trim();
+  }
+
+  // 2. ISO String with 'T' (e.g. "2026-07-25T05:38" or "2026-07-25T18:45")
+  if (typeof timeData === 'string' && timeData.includes('T')) {
+    const timePart = timeData.split('T')[1]?.slice(0, 5);
+    if (timePart && timePart.includes(':')) {
+      const [hStr, mStr] = timePart.split(':');
+      let hours = parseInt(hStr, 10);
+      const minutes = mStr || '00';
+      if (!isNaN(hours)) {
+        const period = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        const displayHours = hours.toString().padStart(2, '0');
+        return `${displayHours}:${minutes} ${period}`;
+      }
+    }
+  }
+
+  // 3. Handle 24-hr time string "HH:MM"
+  if (typeof timeData === 'string' && /^\d{1,2}:\d{2}$/.test(timeData.trim())) {
+    const [hStr, mStr] = timeData.trim().split(':');
+    let hours = parseInt(hStr, 10);
+    const period = hours >= 12 ? 'PM' : 'AM';
+    hours = hours % 12 || 12;
+    const displayHours = hours.toString().padStart(2, '0');
+    return `${displayHours}:${mStr} ${period}`;
+  }
+
+  // 4. Handle Unix timestamp or standard JS Date
   let date;
   if (typeof timeData === 'number') {
     date = new Date(timeData * 1000);
   } else {
     date = new Date(timeData);
   }
-  if (isNaN(date.getTime())) {
-    return '--:--';
+  if (!isNaN(date.getTime())) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  return timeData;
 }
 
 // Format Day for Daily Forecast
